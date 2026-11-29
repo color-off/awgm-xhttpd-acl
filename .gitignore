@@ -1,0 +1,21 @@
+# Compiled binaries & shared libraries
+*.so
+*.so.*
+*.o
+*.a
+dist/
+build/
+
+# Local router configs & runtime logs
+config/xhttpd_acl.conf
+*.log
+SHA256SUMS.txt
+
+# Editor / OS artifacts
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+.vscode/
+.idea/

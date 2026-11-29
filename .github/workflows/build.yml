@@ -1,0 +1,52 @@
+name: Build xhttpd_acl.so (Entware aarch64 / glibc 2.27)
+
+on:
+  push:
+    branches: [main, master]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-aarch64:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Cross-compile xhttpd_acl-aarch64.so in Ubuntu 18.04 (glibc 2.27)
+        run: |
+          mkdir -p dist
+          docker run --rm \
+            -v "$PWD/src:/work/src:ro" \
+            -v "$PWD/dist:/work/dist" \
+            ubuntu:18.04 bash -c '
+              set -e
+              apt-get update -qq
+              apt-get install -y -qq gcc-aarch64-linux-gnu libc6-dev-arm64-cross file binutils-aarch64-linux-gnu
+              aarch64-linux-gnu-gcc -shared -fPIC -O2 -Wall -Wextra \
+                -o /work/dist/xhttpd_acl-aarch64.so /work/src/xhttpd_acl.c -ldl -lpthread
+              chmod 755 /work/dist/xhttpd_acl-aarch64.so
+              file /work/dist/xhttpd_acl-aarch64.so
+              aarch64-linux-gnu-readelf -V /work/dist/xhttpd_acl-aarch64.so | grep -E "GLIBC_" || true
+            '
+          (cd dist && sha256sum xhttpd_acl-aarch64.so > SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: xhttpd_acl-aarch64
+          path: |
+            dist/xhttpd_acl-aarch64.so
+            dist/SHA256SUMS.txt
+
+      - name: Publish GitHub Release on tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/xhttpd_acl-aarch64.so
+            dist/SHA256SUMS.txt

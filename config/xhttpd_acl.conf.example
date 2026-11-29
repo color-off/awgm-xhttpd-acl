@@ -1,0 +1,53 @@
+# ==============================================================================
+# ACL config for awgm-xhttpd (LD_PRELOAD: /opt/lib/xhttpd_acl.so)
+# 1:1 parity with allow_private=0 in sniff_and_dial.c + explicit allow rules.
+# Loaded once at process startup (restart VLESS in AWG-Manager UI after edits).
+# Empty lines and anything starting with '#' are ignored.
+# ==============================================================================
+
+# --- 1. PROTECTED IPv4 SUBNETS (default policy: BLOCK) ---
+# Anything matching PROTECT and not matched by an ALLOW rule below is blocked.
+# NOTE: 198.18.0.0/15 is intentionally NOT protected (FakeIP pool for fircd).
+# If you ever switch FakeIP pool to 10.255.0.0/16, add: ALLOW 10.255.0.0/16
+
+PROTECT 0.0.0.0/8          # RFC 1122: current network (Linux localhost alias)
+PROTECT 10.0.0.0/8         # RFC 1918: Private Class A (LAN / VPN / AWG)
+PROTECT 100.64.0.0/10      # RFC 6598: CGNAT / Tailscale
+PROTECT 127.0.0.0/8        # RFC 1122: Router loopback (53 & 3553 allowed below)
+PROTECT 169.254.0.0/16     # RFC 3927: Link-Local (APIPA)
+PROTECT 172.16.0.0/12      # RFC 1918: Private Class B (Docker / internal nets)
+PROTECT 192.0.0.0/24       # RFC 6890: IETF Protocol Assignments
+PROTECT 192.0.2.0/24       # RFC 5737: TEST-NET-1
+PROTECT 192.168.0.0/16     # RFC 1918: Private Class C (router LAN / VLANs)
+PROTECT 198.51.100.0/24    # RFC 5737: TEST-NET-2 (KeenDNS / CrazeDNS internal proxy)
+PROTECT 203.0.113.0/24     # RFC 5737: TEST-NET-3
+PROTECT 224.0.0.0/4        # RFC 5771: Multicast (mDNS / SSDP)
+PROTECT 240.0.0.0/4        # RFC 1112: Reserved + Broadcast (255.255.255.255)
+
+# Block local/special IPv6 (::1, ::, fe80::/10, fec0::/10, ff00::/8, fc00::/7,
+# 2001:db8::/32, Teredo 2001::/32, NAT64, 6to4, ::ffff:0:0/96, ::/96)
+BLOCK_IPV6_LOCAL 1
+
+# --- 2. LOGGING (/tmp/xhttpd_acl.log, auto-truncates at 256 KB) ---
+# 0 = off (recommended for production)
+# 1 = log ALLOW/BLOCK for PROTECT subnets and explicit rules only
+# 2 = log ALL outgoing connect()/sendto()/sendmsg() calls (debug mode)
+LOG 1
+
+# --- 3. ACCESS RULES (first match wins, top to bottom) ---
+# Format: [ALLOW|DENY] <IP[/CIDR]>[:<PORT|PORT1-PORT2|*>][/<TCP|UDP|ANY>]
+# Default action: ALLOW | Default port: * (0-65535) | Default proto: ANY
+
+# Required localhost DNS sockets for awgm-xhttpd in mode=router
+127.0.0.1:53/ANY           # ndnproxy (router system DNS)
+127.0.0.1:3553/ANY         # fircd (AWGM Route DNS proxy)
+
+# --- EXAMPLES (uncomment and adjust for your network) ---
+# 192.168.1.100:443/TCP             # Allow HTTPS only on a local server
+# 198.51.100.10:443/TCP             # Allow a specific KeenDNS/CrazeDNS internal IP (HTTPS)
+# 198.51.100.10                     # Allow all ports/protocols on a specific IP
+# ALLOW 192.168.1.100:8000-8080/TCP # Allow a TCP port range
+# ALLOW 192.168.1.50:*/TCP          # Allow all TCP ports on one host
+# ALLOW 192.168.1.200/ANY           # Allow all ports and protocols on one host
+# ALLOW 127.0.0.1:1099/ANY          # Only needed if switching egress to mode=socks
+# DENY  192.168.1.100:22/TCP        # Explicit deny (place ABOVE broader ALLOW rules)
