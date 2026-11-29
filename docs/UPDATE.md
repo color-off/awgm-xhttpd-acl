@@ -30,7 +30,7 @@ LD_PRELOAD=/opt/lib/xhttpd_acl.so /opt/bin/awgm-xhttpd -version
 ```
 
 **Как оценить результат:**
-* Вывелась версия (`awgm-xhttpd v...`) **без** ошибок `cannot be preloaded` / `undefined symbol` — всё совместимо, переходите к Шагу 3.
+* Вывелась версия (`awgm-xhttpd ...`, например `awgm-xhttpd 1.0.0-c`) **без** ошибок `cannot be preloaded` / `undefined symbol` — всё совместимо, переходите к Шагу 3.
 * Появилась ошибка `ld.so` (например, обновилась glibc или изменились символы) — пересоберите `/opt/lib/xhttpd_acl.so` по инструкции из `docs/INSTALL.md` (Этап 2).
 * Если позже на Шаге 4 файл `/opt/lib/xhttpd_acl.so` не появится в `/proc/.../maps` — возможно, разработчики перевели `awgm-xhttpd` на статическую линковку (или уже добавили встроенные ACL в саму панель — проверьте changelog релиза).
 
@@ -49,11 +49,12 @@ if [ "$(wc -c < /opt/bin/awgm-xhttpd)" -gt 10000 ]; then
     mkdir -p /opt/root/xhttpd_backup
     cp -a /opt/bin/awgm-xhttpd /opt/root/xhttpd_backup/awgm-xhttpd
     mv /opt/bin/awgm-xhttpd /opt/bin/awgm-xhttpd.bin
-    cat << 'EOF' > /opt/bin/awgm-xhttpd
+    cat << 'EOF' > /opt/bin/awgm-xhttpd.new
 #!/opt/bin/sh
 exec env LD_PRELOAD=/opt/lib/xhttpd_acl.so /opt/bin/awgm-xhttpd.bin "$@"
 EOF
-    chmod 755 /opt/bin/awgm-xhttpd
+    chmod 755 /opt/bin/awgm-xhttpd.new
+    mv -f /opt/bin/awgm-xhttpd.new /opt/bin/awgm-xhttpd
 fi
 /opt/bin/awgm-xhttpd -version
 ```

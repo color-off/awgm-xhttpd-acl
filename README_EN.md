@@ -59,7 +59,7 @@ A full template with the protected subnets list `PROTECT`, `BLOCK_IPV6_LOCAL`, a
 
 ## Compatibility
 
-* **Tested on:** Netcraze NC-1012 (KeeneticOS / Netcraze), Entware `aarch64-k3.10` (`glibc 2.27`), **AWG-Manager ≥ 2.21.0**, `awgm-xhttpd v1.0.0-c`.
+* **Tested on:** Netcraze NC-1012 (KeeneticOS / Netcraze), Entware `aarch64-k3.10` (`glibc 2.27`), **AWG-Manager ≥ 2.21.0**, `awgm-xhttpd 1.0.0-c`.
 * **Limitation:** `LD_PRELOAD` only works with a dynamically linked `awgm-xhttpd` binary (checked via `/proc/<PID>/maps` in Step 0).
 
 ## Repository Structure

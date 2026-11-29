@@ -33,14 +33,15 @@ if [ ! -e /opt/bin/awgm-xhttpd ]; then
     exit 1
 fi
 
+if ! command -v curl >/dev/null 2>&1; then
+    echo "ERROR: curl not found. Install via: opkg update && opkg install curl"
+    exit 1
+fi
+
+trap 'rm -f /opt/root/xhttpd_acl_rewrap.sh.new /opt/root/xhttpd_acl_uninstall.sh.new /opt/etc/xhttpd_acl.conf.new /opt/lib/xhttpd_acl.so.new' EXIT
+
 download_file() {
-    URL="$1"
-    DEST="$2"
-    if ! command -v curl >/dev/null 2>&1; then
-        echo "ERROR: curl not found. Install via: opkg update && opkg install curl"
-        exit 1
-    fi
-    curl -fsSL "$URL" -o "$DEST"
+    curl -fsSL "$1" -o "$2"
 }
 
 echo "==> Repository: ${REPO} (branch: ${BRANCH}, release: ${RELEASE_TAG})"

@@ -46,12 +46,13 @@ else
     fi
 fi
 
-cat << 'EOF' > "$TARGET"
+cat << 'EOF' > "$TARGET.new"
 #!/opt/bin/sh
 exec env LD_PRELOAD=/opt/lib/xhttpd_acl.so /opt/bin/awgm-xhttpd.bin "$@"
 EOF
 
-chmod 755 "$TARGET"
+chmod 755 "$TARGET.new"
+mv -f "$TARGET.new" "$TARGET"
 echo "Wrapper installed. Verifying:"
 "$TARGET" -version
 echo "Done. Restart VLESS in AWG-Manager UI and verify /proc/<PID>/maps."

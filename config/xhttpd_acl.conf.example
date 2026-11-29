@@ -49,5 +49,7 @@ LOG 1
 # ALLOW 192.168.1.100:8000-8080/TCP # Allow a TCP port range
 # ALLOW 192.168.1.50:*/TCP          # Allow all TCP ports on one host
 # ALLOW 192.168.1.200/ANY           # Allow all ports and protocols on one host
-# ALLOW 127.0.0.1:1099/ANY          # Only needed if switching egress to mode=socks
+# WARNING (mode=socks): do NOT rely on LD_PRELOAD ACL in mode=socks - awgm-xhttpd
+# tunnels 127/8, 198.51.100/24, 169.254/16, 0/8, and IPv6 via 127.0.0.1:1099.
+# ALLOW 127.0.0.1:1099/ANY          # mode=socks egress only (bypasses ACL for targets above)
 # DENY  192.168.1.100:22/TCP        # Explicit deny (place ABOVE broader ALLOW rules)

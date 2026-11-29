@@ -19,6 +19,7 @@
 #define RTLD_NEXT ((void *) -1l)
 #endif
 
+#define ACL_LIB_PATH  "/opt/lib/xhttpd_acl.so"
 #define CONFIG_PATH   "/opt/etc/xhttpd_acl.conf"
 #define LOG_PATH      "/tmp/xhttpd_acl.log"
 #define MAX_LOG_BYTES 262144
@@ -60,13 +61,23 @@ static pthread_once_t    g_init_once = PTHREAD_ONCE_INIT;
 static pthread_mutex_t   g_log_lock  = PTHREAD_MUTEX_INITIALIZER;
 static struct acl_config g_cfg;
 
-/* Fail-closed fallback if config file is missing, unreadable, or has no PROTECT rules */
+/* Fail-closed fallback: full 1:1 IPv4 parity with allow_private=0 in sniff_and_dial.c */
 static void init_default_failclosed(struct acl_config *cfg) {
     memset(cfg, 0, sizeof(*cfg));
-    cfg->protects[0].net  = 0xC0A80000U; cfg->protects[0].mask = 0xFFFF0000U; /* 192.168.0.0/16 */
-    cfg->protects[1].net  = 0x7F000000U; cfg->protects[1].mask = 0xFF000000U; /* 127.0.0.0/8 */
-    cfg->protects[2].net  = 0xC6336400U; cfg->protects[2].mask = 0xFFFFFF00U; /* 198.51.100.0/24 */
-    cfg->protect_count    = 3;
+    cfg->protects[0].net  = 0x00000000U; cfg->protects[0].mask  = 0xFF000000U; /* 0.0.0.0/8 */
+    cfg->protects[1].net  = 0x0A000000U; cfg->protects[1].mask  = 0xFF000000U; /* 10.0.0.0/8 */
+    cfg->protects[2].net  = 0x64400000U; cfg->protects[2].mask  = 0xFFC00000U; /* 100.64.0.0/10 */
+    cfg->protects[3].net  = 0x7F000000U; cfg->protects[3].mask  = 0xFF000000U; /* 127.0.0.0/8 */
+    cfg->protects[4].net  = 0xA9FE0000U; cfg->protects[4].mask  = 0xFFFF0000U; /* 169.254.0.0/16 */
+    cfg->protects[5].net  = 0xAC100000U; cfg->protects[5].mask  = 0xFFF00000U; /* 172.16.0.0/12 */
+    cfg->protects[6].net  = 0xC0000000U; cfg->protects[6].mask  = 0xFFFFFF00U; /* 192.0.0.0/24 */
+    cfg->protects[7].net  = 0xC0000200U; cfg->protects[7].mask  = 0xFFFFFF00U; /* 192.0.2.0/24 */
+    cfg->protects[8].net  = 0xC0A80000U; cfg->protects[8].mask  = 0xFFFF0000U; /* 192.168.0.0/16 */
+    cfg->protects[9].net  = 0xC6336400U; cfg->protects[9].mask  = 0xFFFFFF00U; /* 198.51.100.0/24 */
+    cfg->protects[10].net = 0xCB007100U; cfg->protects[10].mask = 0xFFFFFF00U; /* 203.0.113.0/24 */
+    cfg->protects[11].net = 0xE0000000U; cfg->protects[11].mask = 0xF0000000U; /* 224.0.0.0/4 */
+    cfg->protects[12].net = 0xF0000000U; cfg->protects[12].mask = 0xF0000000U; /* 240.0.0.0/4 */
+    cfg->protect_count    = 13;
     cfg->block_ipv6_local = 1;
     cfg->log_level        = 0;
 }
@@ -80,7 +91,8 @@ static char *trim_ws(char *s) {
 
 static int parse_cidr(const char *str, uint32_t *out_net, uint32_t *out_mask) {
     char buf[64];
-    snprintf(buf, sizeof(buf), "%s", str);
+    int n = snprintf(buf, sizeof(buf), "%s", str);
+    if (n < 0 || (size_t)n >= sizeof(buf)) return 0;
 
     int prefix = 32;
     char *slash = strchr(buf, '/');
@@ -112,7 +124,8 @@ static int parse_ports(const char *str, uint16_t *pmin, uint16_t *pmax) {
     char *end = NULL;
     if (dash) {
         char buf[32];
-        snprintf(buf, sizeof(buf), "%s", str);
+        int n = snprintf(buf, sizeof(buf), "%s", str);
+        if (n < 0 || (size_t)n >= sizeof(buf)) return 0;
         char *d = strchr(buf, '-');
         *d = '\0';
         long a = strtol(buf, &end, 10);
@@ -147,7 +160,7 @@ static void parse_config_line(char *line, struct acl_config *cfg) {
         else {
             char *q = tok2;
             while (*q && !isspace((unsigned char)*q)) q++;
-            *q = '\0';
+            if (*q != '\0') return; /* Reject lines with unexpected extra tokens */
         }
     }
 
@@ -177,12 +190,15 @@ static void parse_config_line(char *line, struct acl_config *cfg) {
     } else if (strcasecmp(tok1, "DENY") == 0 && tok2) {
         allow = 0;
         spec = tok2;
+    } else if (tok2 != NULL) {
+        return; /* Reject malformed 2-token rule (e.g. "192.168.1.100 443") */
     }
 
     if (cfg->rule_count >= MAX_RULES) return;
 
     char spec_buf[128];
-    snprintf(spec_buf, sizeof(spec_buf), "%s", spec);
+    int sn = snprintf(spec_buf, sizeof(spec_buf), "%s", spec);
+    if (sn < 0 || (size_t)sn >= sizeof(spec_buf)) return;
 
     /* Extract trailing protocol suffix: TCP, UDP, ANY, or wildcard */
     uint8_t proto = PROTO_ANY;
@@ -283,8 +299,14 @@ static void load_config_once(void) {
     memset(&tmp, 0, sizeof(tmp));
     tmp.block_ipv6_local = 1;
 
-    char line[256];
+    char line[512];
     while (fgets(line, sizeof(line), f)) {
+        if (strchr(line, '\n') == NULL && !feof(f)) {
+            int ch;
+            while ((ch = fgetc(f)) != '\n' && ch != EOF) {
+                /* Discard tail of overlong line so it is not parsed as a new rule */
+            }
+        }
         parse_config_line(line, &tmp);
     }
     fclose(f);
@@ -304,6 +326,11 @@ static void ensure_init(void) {
 
 __attribute__((constructor))
 static void init_xhttpd_acl(void) {
+    /* Strip LD_PRELOAD before main() spawns threads or child processes (e.g. iptables) */
+    const char *preload = getenv("LD_PRELOAD");
+    if (preload && strcmp(preload, ACL_LIB_PATH) == 0) {
+        unsetenv("LD_PRELOAD");
+    }
     ensure_init();
 }
 
@@ -451,6 +478,10 @@ int connect(int sockfd, const struct sockaddr *addr, socklen_t addrlen) {
     int saved_errno = errno;
     ensure_init();
     if (!real_connect) real_connect = dlsym(RTLD_NEXT, "connect");
+    if (!real_connect) {
+        errno = ENOSYS;
+        return -1;
+    }
     if (is_blocked_addr(sockfd, addr, addrlen)) {
         errno = EACCES;
         return -1;
@@ -464,6 +495,10 @@ ssize_t sendto(int sockfd, const void *buf, size_t len, int flags,
     int saved_errno = errno;
     ensure_init();
     if (!real_sendto) real_sendto = dlsym(RTLD_NEXT, "sendto");
+    if (!real_sendto) {
+        errno = ENOSYS;
+        return -1;
+    }
     if (dest_addr && is_blocked_addr(sockfd, dest_addr, addrlen)) {
         errno = EACCES;
         return -1;
@@ -476,6 +511,10 @@ ssize_t sendmsg(int sockfd, const struct msghdr *msg, int flags) {
     int saved_errno = errno;
     ensure_init();
     if (!real_sendmsg) real_sendmsg = dlsym(RTLD_NEXT, "sendmsg");
+    if (!real_sendmsg) {
+        errno = ENOSYS;
+        return -1;
+    }
     if (msg && msg->msg_name &&
         is_blocked_addr(sockfd, (const struct sockaddr *)msg->msg_name, msg->msg_namelen)) {
         errno = EACCES;

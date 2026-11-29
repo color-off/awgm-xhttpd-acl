@@ -59,8 +59,9 @@ DENY  192.168.1.100:22/TCP        # Явный запрет (размещать 
 
 ## Совместимость
 
-* **Проверено на:** Netcraze NC-1012 (KeeneticOS / Netcraze), Entware `aarch64-k3.10` (`glibc 2.27`), **AWG-Manager ≥ 2.21.0**, `awgm-xhttpd v1.0.0-c`.
-* **Ограничение:** `LD_PRELOAD` работает только с динамически слинкованным бинарником `awgm-xhttpd` (проверяется через `/proc/<PID>/maps` на Этапе 0).
+* **Проверено на:** Netcraze NC-1012 (KeeneticOS / Netcraze), Entware `aarch64-k3.10` (`glibc 2.27`), **AWG-Manager ≥ 2.21.0**, `awgm-xhttpd 1.0.0-c`.
+* **Ограничение (`LD_PRELOAD`):** работает только с динамически слинкованным бинарником `awgm-xhttpd` (проверяется через `/proc/<PID>/maps` на Этапе 0).
+* **Ограничение (`mode=socks`):** полная фильтрация обеспечивается в режимах `mode=router`, `direct` и `interface`. В `mode=socks` при `allow_private=1` демон `awgm-xhttpd` отправляет `127.0.0.0/8`, `198.51.100.0/24` (CrazeDNS), `169.254.0.0/16`, `0.0.0.0/8` и локальный IPv6 внутрь SOCKS5-туннеля (`127.0.0.1:1099`) в обход `LD_PRELOAD`.
 
 ## Структура репозитория
 

@@ -18,7 +18,7 @@ curl -fsSL https://raw.githubusercontent.com/color-off/awgm-xhttpd-acl/main/scri
 1. Проверяет архитектуру `aarch64` и наличие `/opt/bin/awgm-xhttpd`.
 2. Атомарно скачивает с GitHub `scripts/rewrap.sh` и `scripts/uninstall.sh` в `/opt/root/xhttpd_acl_*.sh` и выставляет права `755`.
 3. Скачивает шаблон `config/xhttpd_acl.conf.example` в `/opt/etc/xhttpd_acl.conf` (права `644`), **не перезаписывая** уже существующий конфиг.
-4. Скачивает `xhttpd_acl-aarch64.so` из последнего GitHub Release в `/opt/lib/xhttpd_acl.so` (права `755`).
+4. Скачивает `xhttpd_acl-aarch64.so` из последнего GitHub Release в `/opt/lib/xhttpd_acl.so` (права `755`). Если релиз ещё не опубликован или загрузка не удалась, скрипт безопасно прерывается без изменения `/opt/bin/awgm-xhttpd` и выводит дальнейшие шаги.
 5. Запускает `/opt/root/xhttpd_acl_rewrap.sh` (тест `LD_PRELOAD`, бэкап оригинала и установка обёртки).
 
 > Для установки конкретной версии релиза или из другого репозитория можно передать переменные окружения, например: `curl -fsSL https://raw.githubusercontent.com/color-off/awgm-xhttpd-acl/main/scripts/install.sh | AWGM_ACL_TAG=v1.0.0 sh`.
@@ -106,6 +106,7 @@ ssh root@192.168.1.1 'chmod 755 /opt/lib/xhttpd_acl.so.new && mv -f /opt/lib/xht
 
 ```sh
 docker run --rm -v "$PWD/src:/work" ubuntu:18.04 bash -c '
+  export DEBIAN_FRONTEND=noninteractive &&
   apt-get update -qq &&
   apt-get install -y -qq gcc-aarch64-linux-gnu libc6-dev-arm64-cross &&
   aarch64-linux-gnu-gcc -shared -fPIC -O2 -Wall -Wextra \
@@ -207,12 +208,16 @@ cat /tmp/xhttpd_acl.log
 
 В логе должны появиться соответствующие записи `ALLOW` и `BLOCK`.
 
-4. После проверки отключите логирование, чтобы не писать на диск/RAM, и перезапустите VLESS в веб-интерфейсе **AWG-Manager**, чтобы применить обновлённый конфиг:
-
-```sh
-sed -i 's/^LOG .*/LOG 0/' /opt/etc/xhttpd_acl.conf
-rm -f /tmp/xhttpd_acl.log
-```
+4. После проверки отключите логирование, чтобы не писать на диск/RAM:
+   * Отключите запись в конфиге:
+     ```sh
+     sed -i 's/^LOG .*/LOG 0/' /opt/etc/xhttpd_acl.conf
+     ```
+   * Перезапустите VLESS в веб-интерфейсе **AWG-Manager**, чтобы процесс применил `LOG 0`.
+   * После перезапуска удалите старый файл лога:
+     ```sh
+     rm -f /tmp/xhttpd_acl.log
+     ```
 
 ---
 
